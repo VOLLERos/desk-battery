@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <title>电池管家 · 烤面包电池</title>
+  <path fill="#F5D797" d="M256 50 H323 C369 50 392 50 414 61 C430 69 443 82 451 98 C462 120 462 143 462 189 V323 C462 369 462 392 451 414 C443 430 430 443 414 451 C392 462 369 462 323 462 H189 C143 462 120 462 98 451 C82 443 69 430 61 414 C50 392 50 369 50 323 V189 C50 143 50 120 61 98 C69 82 82 69 98 61 C120 50 143 50 189 50 Z"/>
+  <g id="subject" stroke="#30312C" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" transform="translate(256 256) scale(1.18) translate(-257 -237) rotate(-7 255 258)">
+    <path d="M182 230 L183 178 C167 166 167 151 179 139 C191 126 213 124 228 126 C254 111 280 115 291 123 C315 120 336 131 339 149 C342 162 334 172 325 178 L324 232 Z" fill="#E8AA56" stroke="#30312C" stroke-width="8.47"/>
+    <path d="M198 213 L199 166 C187 162 185 154 194 149 C207 141 222 146 230 143 C249 132 266 131 286 141 C306 137 324 143 322 153 C322 164 307 161 308 174 L308 213 Z" fill="#FFF0CD" stroke="none"/>
+    <path d="M361 237 L377 237 Q390 238 390 250 L390 274 Q390 286 375 286 L359 286 Z" fill="#E8AA56" stroke="#30312C" stroke-width="8.47"/>
+    <path d="M128 217 Q129 203 145 203 L355 203 Q367 204 367 221 L367 315 Q365 343 339 347 L157 347 Q127 344 126 314 Z" fill="#DC6B47" stroke="#30312C" stroke-width="8.47"/>
+    <path d="M151 219 L339 219" fill="none" stroke="#30312C" stroke-width="8"/>
+    <path d="M155 343 L154 356 M333 345 L335 355" fill="none" stroke="#30312C" stroke-width="11"/>
+    <path d="M195 235 L161 278 H181 L171 311 L215 260 H192 Z" fill="#FFF0CD" stroke="none"/>
+    <path d="M234 257 L251 260 M296 260 L313 257" fill="none" stroke="#30312C" stroke-width="9"/>
+    <path d="M267 280 Q273 283 279 280" fill="none" stroke="#30312C" stroke-width="6"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <title>电池管家 · 烤面包电池 · 小尺寸</title>
+  <path fill="#F5D797" d="M256 50 H323 C369 50 392 50 414 61 C430 69 443 82 451 98 C462 120 462 143 462 189 V323 C462 369 462 392 451 414 C443 430 430 443 414 451 C392 462 369 462 323 462 H189 C143 462 120 462 98 451 C82 443 69 430 61 414 C50 392 50 369 50 323 V189 C50 143 50 120 61 98 C69 82 82 69 98 61 C120 50 143 50 189 50 Z"/>
+  <g id="subject" stroke="#30312C" stroke-width="21" stroke-linejoin="round" stroke-linecap="round" transform="rotate(-5 256 256)">
+    <path d="M170 237 L169 165 C144 139 173 117 202 122 Q250 96 280 115 C327 105 347 135 325 157 L325 237 Z" fill="#EBAC57"/>
+    <path d="M358 226 H398 V290 H359 Z" fill="#EBAC57"/>
+    <path d="M110 213 Q110 198 130 198 H358 V326 Q358 362 324 362 H147 Q111 362 110 328 Z" fill="#D5684D"/>
+    <path d="M225 216 L165 290 H205 L187 344 L277 256 H228 L254 216 Z" fill="#FFF0CD" stroke="none"/>
+  </g>
+</svg>

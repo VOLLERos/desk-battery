@@ -1,0 +1,18 @@
+# Copy this file to config.local.sh (ignored by git) to build with your own
+# Apple Development certificate and stable bundle identifiers.
+#
+# Leave unconfigured (or set SIGN_ID="-") for ad-hoc local builds.
+# Installing the optional privileged hardware helper requires an Apple-signed
+# developer certificate with Hardened Runtime, Team ID, and certificate SHA-1.
+
+APP_ID_PREFIX="com.example.deskbattery"
+APP_BUNDLE_ID="${APP_ID_PREFIX}.batterymonitor"
+HELPER_LABEL="${APP_ID_PREFIX}.battery-control"
+PROBE_IDENTIFIER="${HELPER_LABEL}.probe"
+
+# 40-hex SHA-1 fingerprint from `security find-identity -v -p codesigning`
+SIGN_ID="-"
+# 10-character Apple Developer Team ID (required only for privileged helper)
+DEVELOPMENT_TEAM=""
+# Optional: override leaf certificate SHA-1 (auto-derived when SIGN_ID is 40 hex chars)
+SIGN_CERT_SHA1=""

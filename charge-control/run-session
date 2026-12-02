@@ -1,0 +1,126 @@
+#!/bin/sh
+# Manually started launchd job. The worker owns/reaps batt and also watches the launcher's parentage.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+base=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
+export DESK_BATTERY_HELPER_LABEL=$(basename "$base")
+state=$base/state
+stopping=0
+trap 'stopping=1' HUP INT TERM
+
+if [ "$#" -eq 0 ]; then
+    "$base/charge-hold" check-exclusive
+    # Keep the recovery worker outside the launchd job's process group. If launchd reaps
+    # the launcher after SIGKILL, the worker can still restore power and reap its children.
+    set -m
+    "$0" --worker "$$" &
+    worker=$!
+    # wait can be interrupted before the child finishes.
+    while :; do
+        if [ "$stopping" = 1 ]; then kill -TERM "$worker" 2>/dev/null || :; fi
+        rc=0
+        wait "$worker" || rc=$?
+        if ! kill -0 "$worker" 2>/dev/null; then break; fi
+    done
+    # If the worker itself crashed, its process group still identifies our children.
+    # TERM gives batt its own hardware shutdown path, even without the worker.
+    if kill -0 -- "-$worker" 2>/dev/null; then
+        kill -TERM -- "-$worker" 2>/dev/null || :
+        for attempt in $(seq 1 80); do
+            kill -0 -- "-$worker" 2>/dev/null || break
+            sleep 0.1
+        done
+        kill -KILL -- "-$worker" 2>/dev/null || :
+        rc=1
+    fi
+    exit "$rc"
+fi
+
+[ "$#" = 2 ] && [ "$1" = --worker ] || exit 64
+owner=$2
+parent_alive() { [ "$(ps -o ppid= -p "$$" | tr -d ' ')" = "$owner" ]; }
+parent_alive || exit 75
+"$base/charge-hold" check-exclusive
+# Exclusive startup, including after a crash of uncertain recovery. Keep evidence on failure.
+mkdir -m 700 "$state/session-active" || { echo '上次硬件恢复尚待核对，未启动。' >&2; exit 1; }
+rc=0
+backend=
+broker=
+policy=
+private=$base/ipc/control.sock
+backend_request() {
+    /usr/bin/curl -q --noproxy '*' -fsS --max-time 2 --unix-socket "$private" "$@"
+}
+terminate() {
+    kill -TERM "$1" 2>/dev/null || :
+    for attempt in $(seq 1 100); do
+        kill -0 "$1" 2>/dev/null || break
+        sleep 0.1
+    done
+    if kill -0 "$1" 2>/dev/null; then
+        kill -KILL "$1" 2>/dev/null || :
+        wait "$1" || :
+        return 1
+    fi
+    wait "$1" || return $?
+}
+cleanup() {
+    outcome=$?
+    trap - EXIT
+    trap '' HUP INT TERM
+    # Close admission before returning power; the signed client cannot race recovery.
+    if [ -n "$broker" ]; then terminate "$broker" || rc=1; fi
+    if [ -n "$policy" ]; then terminate "$policy" || rc=1; fi
+    if [ -n "$backend" ]; then
+        if [ -S "$private" ] && kill -0 "$backend" 2>/dev/null; then
+            caps=$(backend_request http://localhost/compatibility) || rc=1
+            adapter=$(printf '%s' "$caps" | plutil -extract adapterControl raw - 2>/dev/null) || rc=1
+            calibration=$(printf '%s' "$caps" | plutil -extract calibration raw - 2>/dev/null) || rc=1
+            if [ "$calibration" = true ]; then
+                phase=$(backend_request 'http://localhost/telemetry?power=0' | plutil -extract calibration.canCancel raw - 2>/dev/null) || phase=unknown
+                case "$phase" in
+                    true) backend_request -X POST http://localhost/calibration/cancel >/dev/null || rc=1 ;;
+                    false) ;;
+                    *) rc=1 ;;
+                esac
+            fi
+            config=$(backend_request http://localhost/config) || rc=1
+            if target=$(printf '%s' "$config" | plutil -extract chargeOnceTarget raw - 2>/dev/null) && [ "$target" -gt 0 ]; then
+                backend_request -X POST http://localhost/charge-once/cancel >/dev/null || rc=1
+            fi
+            if [ "$adapter" = true ]; then
+                backend_request -X PUT --data-binary true http://localhost/adapter >/dev/null || rc=1
+                [ "$(backend_request http://localhost/adapter)" = true ] || rc=1
+            fi
+        else
+            rc=1
+        fi
+        # batt v0.10.0 SIGTERM invokes releaseChargeControlOnExit + shutdownAdapterAndSleep.
+        terminate "$backend" || rc=1
+        # Legacy batt logs reset failures but may still return exit status zero.
+        if /usr/bin/grep -Eiq 'failed to (reset charge control|restore adapter/sleep state|re-enable adapter|gracefully shutdown)' "$state/batt-session.log"; then rc=1; fi
+    fi
+    rm -f "$private" "$base/client/control.sock"
+    if [ "$rc" = 0 ]; then rmdir "$state/session-active"; else echo '恢复未获完整确认，保留 session-active 与日志。' >&2; fi
+    [ "$rc" = 0 ] || exit "$rc"
+    exit "$outcome"
+}
+trap cleanup EXIT
+"$base/batt" --config "$state/batt.json" --daemon-socket "$private" daemon > "$state/batt-session.log" 2>&1 &
+backend=$!
+"$base/charge-hold" broker &
+broker=$!
+# Broker first clears stale exit leases before publishing its socket.
+for attempt in $(seq 1 60); do
+    [ "$stopping" = 0 ] && parent_alive && kill -0 "$backend" "$broker" 2>/dev/null || exit 1
+    [ -S "$base/client/control.sock" ] && [ -S "$private" ] && break
+    sleep 0.1
+done
+[ -S "$base/client/control.sock" ] && [ -S "$private" ] || exit 1
+"$base/charge-hold" policy-session &
+policy=$!
+while [ "$stopping" = 0 ] && parent_alive && kill -0 "$backend" "$broker" "$policy" 2>/dev/null; do
+    "$base/charge-hold" check-exclusive || break
+    sleep 0.5
+done

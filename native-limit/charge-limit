@@ -1,0 +1,110 @@
+#!/usr/bin/env -S /usr/bin/osascript -l JavaScript
+// Use the same controls a person uses in System Settings. The identifiers are
+// independent of the language selected in macOS.
+const events = Application('System Events')
+const settings = events.processes.byName('System Settings')
+const host = Application.currentApplication()
+host.includeStandardAdditions = true
+
+function findControl(container, role, identifier) {
+    for (const item of container.entireContents()) {
+        if (item.role() !== role) continue
+        const attribute = item.attributes.byName('AXIdentifier')
+        if (attribute.exists() && attribute.value() === identifier) return item
+    }
+    return null
+}
+
+function waitFor(find, message) {
+    const deadline = Date.now() + 8000
+    do {
+        const result = find()
+        if (result) return result
+        delay(0.25)
+    } while (Date.now() < deadline)
+    throw new Error(message)
+}
+
+function activeSheet() {
+    if (!settings.exists() || settings.windows.length === 0) return null
+    const sheets = settings.windows[0].sheets
+    if (!sheets.length) return null
+    return sheets[0]
+}
+
+function chargingPanel(background = false) {
+    let sheet = activeSheet()
+    if (!sheet) {
+        host.doShellScript((background ? '/usr/bin/open -g ' : '/usr/bin/open ') + 'x-apple.systempreferences:com.apple.Battery-Settings.extension')
+        const info = waitFor(() => {
+            if (!settings.exists() || !settings.windows.length) return null
+            return findControl(settings.windows[0], 'AXButton', 'charging.infoButton')
+        }, '找不到「电池 → 充电」入口。请检查系统版本和辅助功能权限。')
+        info.actions.byName('AXPress').perform()
+        sheet = waitFor(activeSheet, '系统未打开充电面板。')
+    }
+    const slider = findControl(sheet, 'AXSlider', 'charge_limit_slider')
+    if (!slider) throw new Error('系统设置里打开了其他对话框。请先关闭该对话框再试。')
+    return {sheet, slider}
+}
+
+function readPercent(slider) {
+    const value = slider.attributes.byName('AXValue').value()
+    if (![80, 85, 90, 95, 100].includes(value)) throw new Error('系统返回了意外的充电上限：' + value)
+    return value
+}
+
+function run(args) {
+    const scheduled = args[0] === 'scheduled-set'
+    const write = args[0] === 'set' || scheduled
+    if (args[0] === '--help') return 'charge-limit get  或  charge-limit set 80|85|90|95|100'
+    if (!(args.length === 1 && args[0] === 'get') &&
+        !(write && args.length === 2 && /^(80|85|90|95|100)$/.test(args[1]))) {
+        throw new Error('用法：charge-limit get  或  charge-limit set 80|85|90|95|100')
+    }
+    if (write) {
+        ObjC.import('Foundation')
+        const envLabel = $.NSProcessInfo.processInfo.environment.objectForKey('DESK_BATTERY_HELPER_LABEL')
+        const helperLabel = envLabel && envLabel.js ? envLabel.js : 'app.deskbattery.battery-control'
+        if ($.NSFileManager.defaultManager.fileExistsAtPath('/Library/PrivilegedHelperTools/' + helperLabel + '/batt')) {
+            throw new Error('已安装充电助手，请在电池管家内调整助手上限。')
+        }
+    }
+    if (scheduled && settings.exists() && settings.windows.length) {
+        // A scheduled action must not take over an unrelated settings window.
+        const sheet = activeSheet()
+        const charging = sheet
+            ? findControl(sheet, 'AXSlider', 'charge_limit_slider')
+            : findControl(settings.windows[0], 'AXButton', 'charging.infoButton')
+        if (!charging) throw new Error('系统设置正用于其他页面，已跳过本次计划。')
+    }
+    const panel = chargingPanel(scheduled)
+    const previousPercent = readPercent(panel.slider)
+    if (!write) return JSON.stringify({limitPercent: previousPercent, source: 'system-settings-slider'})
+    const target = Number(args[1])
+    if (target === previousPercent) return JSON.stringify({limitPercent: target, changed: false})
+    const competingIDs = ['com.apphousekitchen.aldente-pro-setapp', 'com.apphousekitchen.aldente-pro', 'com.apphousekitchen.aldente']
+    for (const id of competingIDs) {
+        if (events.processes.whose({bundleIdentifier: id}).length) {
+            throw new Error('AlDente 正在运行。请先正常退出 AlDente，再切换系统充电上限。')
+        }
+    }
+    const done = findControl(panel.sheet, 'AXButton', 'charging_sheet_done')
+    const value = panel.slider.attributes.byName('AXValue')
+    if (!done || !value.settable()) throw new Error('当前系统没有可写的充电滑块或完成按钮。')
+    const free = host.doShellScript(
+        '/bin/launchctl print system/com.apphousekitchen.aldente-pro-setapp.helper >/dev/null 2>&1; ' +
+        '[ "$?" -eq 113 ] && { /usr/bin/pgrep -f "^/Library/PrivilegedHelperTools/com[.]apphousekitchen[.]aldente-pro-setapp[.]helper( |$)" >/dev/null; ' +
+        '[ "$?" -eq 1 ]; } && [ ! -S /var/run/batt.sock ] && echo free || echo busy'
+    )
+    if (free !== 'free') throw new Error('原版后台助手仍可接管电池，或未能核实独占状态。')
+    value.value = target
+    if (readPercent(panel.slider) !== target) {
+        throw new Error('滑块读回与目标不同；未点击完成。请检查系统面板。')
+    }
+    done.actions.byName('AXPress').perform()
+    waitFor(() => !activeSheet(), '面板尚未关闭，无法验证保存结果。')
+    const saved = readPercent(chargingPanel(scheduled).slider)
+    if (saved !== target) throw new Error('重新打开后，上限显示为 ' + saved + '%；系统未确认保存。')
+    return JSON.stringify({limitPercent: saved, previousPercent, changed: true})
+}

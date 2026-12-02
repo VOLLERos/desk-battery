@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "电池管家";
+"CFBundleName" = "电池管家";
+"NSAppleEventsUsageDescription" = "通过系统设置读取并验证你选择的充电上限。";
